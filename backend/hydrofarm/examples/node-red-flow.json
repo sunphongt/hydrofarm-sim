@@ -1,0 +1,451 @@
+[
+ {
+  "id": "hf_tab",
+  "type": "tab",
+  "label": "HydroFarm {{USER}}",
+  "disabled": false,
+  "info": "ตัวอย่างระบบควบคุมแปลงผักจำลองผ่าน MQTT\nก่อน Deploy: ดับเบิลคลิกโหนด mqtt ใดก็ได้ แก้ Server 'HydroFarm' แท็บ Security ใส่ Password MQTT จากหน้าเว็บเมนู MQTT"
+ },
+ {
+  "id": "hf_c0",
+  "type": "comment",
+  "z": "hf_tab",
+  "name": "1) ใส่รหัสผ่าน MQTT ใน Server 'HydroFarm' ก่อน Deploy",
+  "info": "แท็บ Security ของ mqtt-broker: Username = {{USER}} Password = จากหน้าเว็บเมนู MQTT",
+  "x": 260,
+  "y": 40,
+  "wires": []
+ },
+ {
+  "id": "hf_inj",
+  "type": "inject",
+  "z": "hf_tab",
+  "name": "เปิดปั๊มรางเมื่อ Deploy",
+  "props": [
+   {
+    "p": "payload"
+   }
+  ],
+  "repeat": "",
+  "crontab": "",
+  "once": true,
+  "onceDelay": "2",
+  "topic": "",
+  "payload": "ON",
+  "payloadType": "str",
+  "x": 170,
+  "y": 100,
+  "wires": [
+   [
+    "hf_o_pump"
+   ]
+  ]
+ },
+ {
+  "id": "hf_o_pump",
+  "type": "mqtt out",
+  "z": "hf_tab",
+  "name": "pump/set",
+  "topic": "{{ROOT}}/{{USER}}/actuator/pump/set",
+  "qos": "1",
+  "retain": "false",
+  "respTopic": "",
+  "contentType": "",
+  "userProps": "",
+  "correl": "",
+  "expiry": "",
+  "broker": "hf_broker",
+  "x": 460,
+  "y": 100,
+  "wires": []
+ },
+ {
+  "id": "hf_i_lvl",
+  "type": "mqtt in",
+  "z": "hf_tab",
+  "name": "water_level",
+  "topic": "{{ROOT}}/{{USER}}/sensor/water_level",
+  "qos": "0",
+  "datatype": "auto-detect",
+  "broker": "hf_broker",
+  "nl": false,
+  "rap": true,
+  "rh": 0,
+  "inputs": 0,
+  "x": 150,
+  "y": 160,
+  "wires": [
+   [
+    "hf_f_refill"
+   ]
+  ]
+ },
+ {
+  "id": "hf_f_refill",
+  "type": "function",
+  "z": "hf_tab",
+  "name": "เติมน้ำ 60–90 %",
+  "func": "// Refill valve with hysteresis: open below 60 %, close at 90 %\nconst level = Number(msg.payload);\nlet on = context.get('on') || false;\nif (!on && level < 60) on = true;\nelse if (on && level >= 90) on = false;\nelse return null;\ncontext.set('on', on);\nnode.status({fill: on ? 'blue' : 'grey', shape: 'dot', text: `level ${level} % -> ${on ? 'ON' : 'OFF'}`});\nreturn { payload: on ? 'ON' : 'OFF' };",
+  "outputs": 1,
+  "timeout": 0,
+  "noerr": 0,
+  "initialize": "",
+  "finalize": "",
+  "libs": [],
+  "x": 400,
+  "y": 160,
+  "wires": [
+   [
+    "hf_o_refill"
+   ]
+  ]
+ },
+ {
+  "id": "hf_o_refill",
+  "type": "mqtt out",
+  "z": "hf_tab",
+  "name": "refill/set",
+  "topic": "{{ROOT}}/{{USER}}/actuator/refill/set",
+  "qos": "1",
+  "retain": "false",
+  "respTopic": "",
+  "contentType": "",
+  "userProps": "",
+  "correl": "",
+  "expiry": "",
+  "broker": "hf_broker",
+  "x": 640,
+  "y": 160,
+  "wires": []
+ },
+ {
+  "id": "hf_i_ec",
+  "type": "mqtt in",
+  "z": "hf_tab",
+  "name": "ec",
+  "topic": "{{ROOT}}/{{USER}}/sensor/ec",
+  "qos": "0",
+  "datatype": "auto-detect",
+  "broker": "hf_broker",
+  "nl": false,
+  "rap": true,
+  "rh": 0,
+  "inputs": 0,
+  "x": 140,
+  "y": 220,
+  "wires": [
+   [
+    "hf_f_ec"
+   ]
+  ]
+ },
+ {
+  "id": "hf_f_ec",
+  "type": "function",
+  "z": "hf_tab",
+  "name": "โดส A+B เมื่อ EC < 0.9",
+  "func": "// Dose A and B together for 4 s when EC < 0.9 mS/cm, then wait 2 min (real time) to mix\nconst ec = Number(msg.payload);\nconst now = Date.now();\nconst last = context.get('last') || 0;\nnode.status({fill: ec < 0.8 || ec > 1.2 ? 'yellow' : 'green', shape: 'dot', text: `EC ${ec}`});\nif (ec >= 0.9 || now - last < 120000) return null;\ncontext.set('last', now);\nconst cmd = { payload: JSON.stringify({ state: 'ON', duration: 4 }) };\nreturn [cmd, cmd];",
+  "outputs": 2,
+  "timeout": 0,
+  "noerr": 0,
+  "initialize": "",
+  "finalize": "",
+  "libs": [],
+  "x": 400,
+  "y": 220,
+  "wires": [
+   [
+    "hf_o_a"
+   ],
+   [
+    "hf_o_b"
+   ]
+  ]
+ },
+ {
+  "id": "hf_o_a",
+  "type": "mqtt out",
+  "z": "hf_tab",
+  "name": "dose_a/set",
+  "topic": "{{ROOT}}/{{USER}}/actuator/dose_a/set",
+  "qos": "1",
+  "retain": "false",
+  "respTopic": "",
+  "contentType": "",
+  "userProps": "",
+  "correl": "",
+  "expiry": "",
+  "broker": "hf_broker",
+  "x": 640,
+  "y": 200,
+  "wires": []
+ },
+ {
+  "id": "hf_o_b",
+  "type": "mqtt out",
+  "z": "hf_tab",
+  "name": "dose_b/set",
+  "topic": "{{ROOT}}/{{USER}}/actuator/dose_b/set",
+  "qos": "1",
+  "retain": "false",
+  "respTopic": "",
+  "contentType": "",
+  "userProps": "",
+  "correl": "",
+  "expiry": "",
+  "broker": "hf_broker",
+  "x": 640,
+  "y": 240,
+  "wires": []
+ },
+ {
+  "id": "hf_i_ph",
+  "type": "mqtt in",
+  "z": "hf_tab",
+  "name": "ph",
+  "topic": "{{ROOT}}/{{USER}}/sensor/ph",
+  "qos": "0",
+  "datatype": "auto-detect",
+  "broker": "hf_broker",
+  "nl": false,
+  "rap": true,
+  "rh": 0,
+  "inputs": 0,
+  "x": 140,
+  "y": 300,
+  "wires": [
+   [
+    "hf_f_ph"
+   ]
+  ]
+ },
+ {
+  "id": "hf_f_ph",
+  "type": "function",
+  "z": "hf_tab",
+  "name": "ปรับ pH 5.6–6.3",
+  "func": "// pH down 1 s when pH > 6.3, pH up 1 s when pH < 5.6, at most once per 2 min\nconst ph = Number(msg.payload);\nconst now = Date.now();\nconst last = context.get('last') || 0;\nnode.status({fill: ph < 5.5 || ph > 6.5 ? 'yellow' : 'green', shape: 'dot', text: `pH ${ph}`});\nif (now - last < 120000) return null;\nconst cmd = { payload: JSON.stringify({ state: 'ON', duration: 1 }) };\nif (ph > 6.3) { context.set('last', now); return [cmd, null]; }\nif (ph < 5.6) { context.set('last', now); return [null, cmd]; }\nreturn null;",
+  "outputs": 2,
+  "timeout": 0,
+  "noerr": 0,
+  "initialize": "",
+  "finalize": "",
+  "libs": [],
+  "x": 400,
+  "y": 300,
+  "wires": [
+   [
+    "hf_o_down"
+   ],
+   [
+    "hf_o_up"
+   ]
+  ]
+ },
+ {
+  "id": "hf_o_down",
+  "type": "mqtt out",
+  "z": "hf_tab",
+  "name": "ph_down/set",
+  "topic": "{{ROOT}}/{{USER}}/actuator/ph_down/set",
+  "qos": "1",
+  "retain": "false",
+  "respTopic": "",
+  "contentType": "",
+  "userProps": "",
+  "correl": "",
+  "expiry": "",
+  "broker": "hf_broker",
+  "x": 640,
+  "y": 280,
+  "wires": []
+ },
+ {
+  "id": "hf_o_up",
+  "type": "mqtt out",
+  "z": "hf_tab",
+  "name": "ph_up/set",
+  "topic": "{{ROOT}}/{{USER}}/actuator/ph_up/set",
+  "qos": "1",
+  "retain": "false",
+  "respTopic": "",
+  "contentType": "",
+  "userProps": "",
+  "correl": "",
+  "expiry": "",
+  "broker": "hf_broker",
+  "x": 640,
+  "y": 320,
+  "wires": []
+ },
+ {
+  "id": "hf_i_tw",
+  "type": "mqtt in",
+  "z": "hf_tab",
+  "name": "water_temp",
+  "topic": "{{ROOT}}/{{USER}}/sensor/water_temp",
+  "qos": "0",
+  "datatype": "auto-detect",
+  "broker": "hf_broker",
+  "nl": false,
+  "rap": true,
+  "rh": 0,
+  "inputs": 0,
+  "x": 150,
+  "y": 380,
+  "wires": [
+   [
+    "hf_f_chill"
+   ]
+  ]
+ },
+ {
+  "id": "hf_f_chill",
+  "type": "function",
+  "z": "hf_tab",
+  "name": "เครื่องทำความเย็น 23–24 °C",
+  "func": "// Water chiller with hysteresis: ON above 24 °C, OFF below 23 °C\nconst t = Number(msg.payload);\nlet on = context.get('on') || false;\nif (!on && t > 24) on = true;\nelse if (on && t < 23) on = false;\nelse return null;\ncontext.set('on', on);\nreturn { payload: on ? 'ON' : 'OFF' };",
+  "outputs": 1,
+  "timeout": 0,
+  "noerr": 0,
+  "initialize": "",
+  "finalize": "",
+  "libs": [],
+  "x": 410,
+  "y": 380,
+  "wires": [
+   [
+    "hf_o_chill"
+   ]
+  ]
+ },
+ {
+  "id": "hf_o_chill",
+  "type": "mqtt out",
+  "z": "hf_tab",
+  "name": "chiller/set",
+  "topic": "{{ROOT}}/{{USER}}/actuator/chiller/set",
+  "qos": "1",
+  "retain": "false",
+  "respTopic": "",
+  "contentType": "",
+  "userProps": "",
+  "correl": "",
+  "expiry": "",
+  "broker": "hf_broker",
+  "x": 650,
+  "y": 380,
+  "wires": []
+ },
+ {
+  "id": "hf_i_ev",
+  "type": "mqtt in",
+  "z": "hf_tab",
+  "name": "event",
+  "topic": "{{ROOT}}/{{USER}}/event",
+  "qos": "0",
+  "datatype": "auto-detect",
+  "broker": "hf_broker",
+  "nl": false,
+  "rap": true,
+  "rh": 0,
+  "inputs": 0,
+  "x": 140,
+  "y": 440,
+  "wires": [
+   [
+    "hf_d_ev"
+   ]
+  ]
+ },
+ {
+  "id": "hf_d_ev",
+  "type": "debug",
+  "z": "hf_tab",
+  "name": "เหตุการณ์ของแปลง",
+  "active": true,
+  "tosidebar": true,
+  "console": false,
+  "tostatus": true,
+  "complete": "payload",
+  "targetType": "msg",
+  "statusVal": "payload",
+  "statusType": "auto",
+  "x": 400,
+  "y": 440,
+  "wires": []
+ },
+ {
+  "id": "hf_i_st",
+  "type": "mqtt in",
+  "z": "hf_tab",
+  "name": "status",
+  "topic": "{{ROOT}}/{{USER}}/status",
+  "qos": "0",
+  "datatype": "auto-detect",
+  "broker": "hf_broker",
+  "nl": false,
+  "rap": true,
+  "rh": 0,
+  "inputs": 0,
+  "x": 140,
+  "y": 500,
+  "wires": [
+   [
+    "hf_d_st"
+   ]
+  ]
+ },
+ {
+  "id": "hf_d_st",
+  "type": "debug",
+  "z": "hf_tab",
+  "name": "สถานะ (เปิดดูเมื่อต้องการ)",
+  "active": false,
+  "tosidebar": true,
+  "console": false,
+  "tostatus": true,
+  "complete": "payload",
+  "targetType": "msg",
+  "statusVal": "payload",
+  "statusType": "auto",
+  "x": 410,
+  "y": 500,
+  "wires": []
+ },
+ {
+  "id": "hf_broker",
+  "type": "mqtt-broker",
+  "name": "HydroFarm",
+  "broker": "{{HOST}}",
+  "port": "{{PORT}}",
+  "clientid": "",
+  "autoConnect": true,
+  "usetls": false,
+  "protocolVersion": "4",
+  "keepalive": "60",
+  "cleansession": true,
+  "autoUnsubscribe": true,
+  "birthTopic": "",
+  "birthQos": "0",
+  "birthRetain": "false",
+  "birthPayload": "",
+  "birthMsg": {},
+  "closeTopic": "",
+  "closeQos": "0",
+  "closeRetain": "false",
+  "closePayload": "",
+  "closeMsg": {},
+  "willTopic": "",
+  "willQos": "0",
+  "willRetain": "false",
+  "willPayload": "",
+  "willMsg": {},
+  "userProps": "",
+  "sessionExpiry": "",
+  "credentials": {
+   "user": "{{USER}}",
+   "password": ""
+  }
+ }
+]

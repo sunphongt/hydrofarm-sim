@@ -1,0 +1,8 @@
+**/node_modules
+**/__pycache__
+**/*.pyc
+backend/hydrofarm/static
+backend/*.db
+.git
+.env
+*.log

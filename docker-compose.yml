@@ -1,0 +1,43 @@
+# Run the whole system on one computer:   docker compose up --build
+# then open http://localhost:8080  (teacher / the ADMIN_PASSWORD below)
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: hydro
+      POSTGRES_PASSWORD: hydro-local-only
+      POSTGRES_DB: hydrofarm
+    volumes: [dbdata:/var/lib/postgresql/data]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U hydro -d hydrofarm"]
+      interval: 3s
+      retries: 20
+
+  mosquitto:
+    build: ./mosquitto
+    environment:
+      MQTT_ADMIN_USER: hfadmin
+      MQTT_ADMIN_PASSWORD: ${MQTT_ADMIN_PASSWORD:-local-admin-CHANGE-ME}
+    ports: ["1883:1883", "9001:9001"]
+
+  web:
+    build: .
+    depends_on:
+      db: { condition: service_healthy }
+      mosquitto: { condition: service_started }
+    environment:
+      DATABASE_URL: postgresql://hydro:hydro-local-only@db:5432/hydrofarm
+      SECRET_KEY: ${SECRET_KEY:-local-dev-secret-CHANGE-ME}
+      ADMIN_USERNAME: teacher
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:-teacher-CHANGE-ME}
+      MQTT_HOST: mosquitto
+      MQTT_PORT: "1883"
+      MQTT_ADMIN_USER: hfadmin
+      MQTT_ADMIN_PASSWORD: ${MQTT_ADMIN_PASSWORD:-local-admin-CHANGE-ME}
+      MQTT_WS_URL: ws://localhost:9001
+      MQTT_TCP_HOST: localhost
+      MQTT_TCP_PORT: "1883"
+    ports: ["8080:8080"]
+
+volumes:
+  dbdata:
