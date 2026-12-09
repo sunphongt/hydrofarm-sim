@@ -94,6 +94,21 @@ function sky(ctx, W, H, hour, compact) {
   return k;
 }
 
+// A pipe along a polyline; when on, light dashes travel in the direction of the points.
+function pipe(ctx, pts, on, t, speed) {
+  const path = () => { ctx.beginPath(); pts.forEach(([x, y], i) => (i ? ctx.lineTo(x, y) : ctx.moveTo(x, y))); };
+  ctx.lineJoin = "round"; ctx.lineCap = "round";
+  ctx.strokeStyle = on ? "#3f86c2" : "#9aa2a8"; ctx.lineWidth = 5;
+  path(); ctx.stroke();
+  if (on) {
+    ctx.strokeStyle = "rgba(225,242,255,0.95)"; ctx.lineWidth = 2;
+    ctx.setLineDash([5, 7]); ctx.lineDashOffset = -t * speed;
+    path(); ctx.stroke();
+    ctx.setLineDash([]);
+  }
+  ctx.lineCap = "butt";
+}
+
 /* Draw one farm.  st = status JSON (hydro/<u>/status), se = sensors JSON, act = actuator states. */
 export function drawFarm(ctx, W, H, { st, se, act = {}, hour = 12, t = 0, compact = false }) {
   ctx.clearRect(0, 0, W, H);
@@ -154,7 +169,8 @@ export function drawFarm(ctx, W, H, { st, se, act = {}, hour = 12, t = 0, compac
     ctx.beginPath(); ctx.ellipse(left + pitch * (i + 0.5), chY + 1.5, Math.min(pitch * 0.2, 7), 1.6, 0, 0, 7); ctx.fill();
   }
   // water film moving in the channel
-  if (act.pump && (se?.flow ?? 1) > 0) {
+  const flowing = !!act.pump && (se?.flow ?? 1) > 0;
+  if (flowing) {
     ctx.strokeStyle = "rgba(70,150,210,0.75)"; ctx.lineWidth = compact ? 1 : 2;
     ctx.setLineDash([6, 8]); ctx.lineDashOffset = -t * 30;
     ctx.beginPath(); ctx.moveTo(left + 4, chY + chH - 2); ctx.lineTo(right - 4, chY + chH - 2); ctx.stroke();
@@ -185,9 +201,35 @@ export function drawFarm(ctx, W, H, { st, se, act = {}, hour = 12, t = 0, compac
   ctx.strokeStyle = "rgba(200,60,40,0.6)"; ctx.setLineDash([3, 3]); ctx.lineWidth = 1;
   ctx.beginPath(); ctx.moveTo(tx, ty + th * 0.6); ctx.lineTo(tx + tw, ty + th * 0.6); ctx.stroke(); ctx.setLineDash([]);
 
-  // supply pipe tank -> channel
-  ctx.strokeStyle = act.pump ? "#4a90c8" : "#9aa2a8"; ctx.lineWidth = 4;
-  ctx.beginPath(); ctx.moveTo(tx + tw * 0.75, ty + 4); ctx.lineTo(tx + tw * 0.75, chY + 4); ctx.lineTo(left + 2, chY + 4); ctx.stroke();
+  // NFT loop: pump -> riser -> channel inlet (left) ... channel outlet (right) -> return line -> tank
+  const px = tx + tw * 0.75, py = ty + th - 10;
+  const outX = right - 6, retY = ty + 10, spoutX = tx + tw - 8;
+  pipe(ctx, [[px, py], [px, chY + 4], [left + 2, chY + 4]], flowing, t, 46);
+  pipe(ctx, [[outX, chY + chH - 1], [outX, retY], [spoutX, retY]], flowing, t, 46);
+  // channel outlet cap
+  ctx.fillStyle = "#c9ccc8";
+  rr(ctx, outX - 5, chY + chH - 3, 10, 6, 2); ctx.fill();
+  if (flowing) {
+    // stream falling from the return spout onto the water surface, with ripples
+    const yTop = retY + 3, ySurf = Math.max(yTop + 2, wy);
+    ctx.save(); rr(ctx, tx, ty, tw, th, 6); ctx.clip();
+    if (ySurf - yTop > 3) {
+      ctx.strokeStyle = "rgba(90,165,225,0.55)"; ctx.lineWidth = 3;
+      ctx.beginPath(); ctx.moveTo(spoutX, yTop); ctx.lineTo(spoutX, ySurf); ctx.stroke();
+      ctx.strokeStyle = "rgba(235,246,255,0.95)"; ctx.lineWidth = 1.5;
+      ctx.setLineDash([4, 6]); ctx.lineDashOffset = -t * 60;
+      ctx.beginPath(); ctx.moveTo(spoutX, yTop); ctx.lineTo(spoutX, ySurf); ctx.stroke();
+      ctx.setLineDash([]);
+    }
+    ctx.strokeStyle = "rgba(255,255,255,0.7)"; ctx.lineWidth = 1;
+    for (let k = 0; k < 2; k++) {
+      const ph = (t * 1.4 + k * 0.5) % 1;
+      ctx.globalAlpha = 1 - ph;
+      ctx.beginPath(); ctx.ellipse(spoutX, ySurf + 1, 2 + ph * 9, 1 + ph * 2.2, 0, 0, 7); ctx.stroke();
+    }
+    ctx.globalAlpha = 1;
+    ctx.restore();
+  }
   // pump body
   ctx.fillStyle = act.pump ? "#2f7fbf" : "#7d8790";
   ctx.beginPath(); ctx.arc(tx + tw * 0.75, ty + th - 10, 7, 0, 7); ctx.fill();

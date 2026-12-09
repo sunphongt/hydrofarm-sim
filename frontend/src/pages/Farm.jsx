@@ -80,7 +80,7 @@ export default function Farm({ me, username }) {
           <Stat label="สถานะ" value={st?.stage || "–"} tone={status === "dead" ? "bad" : growing ? "ok" : ""} />
           <Stat label="วันที่ปลูก" value={st ? st.day.toFixed(1) : "–"} />
           <Stat label="ผักรอด" value={st ? `${st.alive}/${st.plants}` : "–"} />
-          <Stat label="น้ำหนักเฉลี่ย" value={st ? `${st.avg_w.toFixed(0)} g` : "–"} sub={st && st.avg_w > 0 ? `เกรด ${GRADE(st.avg_w)}` : ""} />
+          <Stat label="น้ำหนักเฉลี่ย" value={st ? `${st.avg_w.toFixed(0)} g` : "–"} sub={st && (st.can_harvest || st.status === "harvested") ? `เกรด ${GRADE(st.avg_w)}` : ""} />
           <Stat label="สุขภาพ" value={st ? `${st.health.toFixed(0)}%` : "–"} tone={st && st.health < 50 ? "bad" : ""} />
         </div>
         {own && (
