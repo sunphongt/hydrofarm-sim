@@ -74,7 +74,7 @@ export default function App() {
         </div>
       </header>
       <main>{body}</main>
-      <footer>020133855 Embedded Systems and IoT for Agriculture · แปลงผักจำลอง ข้อมูลทุกค่าวิ่งผ่าน MQTT</footer>
+      <footer>020133855 Embedded Systems and IoT for Agriculture · แปลงผักจำลอง ข้อมูลทุกค่าวิ่งผ่าน MQTT · build {__BUILD__}</footer>
     </div>
   );
 }

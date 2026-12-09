@@ -2,10 +2,10 @@ import { useEffect, useRef } from "react";
 import { drawFarm } from "./scene.js";
 
 // Canvas that redraws when data changes; with `animate` it also runs a ~15 fps loop for leaf sway / water.
-export default function FarmCanvas({ st, se, act, hour, compact = false, animate = false, height }) {
+export default function FarmCanvas({ st, se, act, hour, compact = false, animate = false, height, fill = false }) {
   const ref = useRef(null);
   const data = useRef({});
-  data.current = { st, se, act: act || st?.act || {}, hour, compact, maxH: height || 600 };
+  data.current = { st, se, act: act || st?.act || {}, hour, compact, fill, maxH: height || 600 };
 
   useEffect(() => {
     const cv = ref.current;
@@ -13,7 +13,7 @@ export default function FarmCanvas({ st, se, act, hour, compact = false, animate
     const paint = (now = performance.now()) => {
       const dpr = window.devicePixelRatio || 1;
       const w = cv.clientWidth;
-      if (!data.current.compact) {                       // height follows width: 0.72 x width, 280-600 px
+      if (!data.current.compact && !data.current.fill) { // height follows width: 0.72 x width, 280-600 px
         const want = Math.round(Math.min(data.current.maxH, Math.max(280, w * 0.72)));
         if (cv.style.height !== `${want}px`) cv.style.height = `${want}px`;
       }
@@ -40,7 +40,7 @@ export default function FarmCanvas({ st, se, act, hour, compact = false, animate
 
   useEffect(() => { if (!animate) ref.current?._paint?.(); });
 
-  const style = compact ? { height: height || 96 } : { height: 440 };   // replaced by the width-based height on first paint
+  const style = compact ? { height: height || 96 } : fill ? { height: "100%" } : { height: 440 };   // replaced by the width-based height on first paint
   return <canvas ref={ref} className="farm-canvas" style={style}
     role="img" aria-label={st ? `แปลงผัก ${st.stage || ""} ผักรอด ${st.alive ?? 0} ต้น` : "แปลงผัก"} />;
 }

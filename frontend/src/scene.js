@@ -278,7 +278,7 @@ function drawFull(ctx, W, H, { st, se, act = {}, hour = 12, t = 0 }) {
   // dosing shelf over the tank, right of the riser: A, B, pH-, pH+, tap water
   const bottles = [["dose_a", "A", "#5d8f3a"], ["dose_b", "B", "#3f6fa3"], ["ph_down", "pH−", "#b8573c"], ["ph_up", "pH+", "#8a5aa8"], ["refill", "H₂O", "#4aa0d8"]];
   const sx0 = px + 12, sx1 = tx + tw, bw = (sx1 - sx0) / bottles.length;
-  const bh = clamp(H * 0.09, 28, 56), by = ty - bh - 26, fs = clamp(bw * 0.34, 9, 14);
+  const bh = clamp(H * 0.09, 28, 80), by = ty - bh - 26, fs = clamp(bw * 0.34, 9, 22);
   ctx.fillStyle = "#8b8f94";
   ctx.fillRect(sx0 - 2, by + bh + 1, sx1 - sx0 + 2, 3);
   bottles.forEach(([key, lab, col], i) => {
@@ -301,7 +301,7 @@ function drawFull(ctx, W, H, { st, se, act = {}, hour = 12, t = 0 }) {
   });
   ctx.textAlign = "right";
   ctx.fillStyle = "#1f2b26";
-  ctx.font = "600 12px 'IBM Plex Mono', monospace";
+  ctx.font = `600 ${Math.round(clamp(H * 0.024, 12, 22))}px 'IBM Plex Mono', monospace`;
   ctx.fillText(`${Math.round(level * 100)}%`, tx + tw - 6, ty + th - 6);
   ctx.textAlign = "left";
 }

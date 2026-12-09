@@ -3,6 +3,7 @@ import { api, actLabel, LABEL, UNIT } from "../api.js";
 import { hub, useHubState, useJsonTopic, useSubscription } from "../mqttHub.js";
 import FarmCanvas from "../FarmCanvas.jsx";
 import LineChart from "../LineChart.jsx";
+import ProjectorView from "../ProjectorView.jsx";
 
 const TARGET = { ph: [5.5, 6.5], ec: [0.8, 1.2], water_temp: [20, 22.2], do: [6, 99], water_level: [40, 100] };
 const DIGITS = { ph: 2, ec: 2, water_temp: 1, water_level: 0, do: 1, flow: 1, air_temp: 1, humidity: 0, light: 0, ppfd: 0 };
@@ -26,6 +27,7 @@ export default function Farm({ me, username }) {
   const [busy, setBusy] = useState(false);
   const [pending, setPending] = useState({});
   const [dur, setDur] = useState(2);
+  const [proj, setProj] = useState(false);
 
   const loadHist = useCallback(() => api(`/farms/${username}/history`).then((d) => setHist(d.rows)).catch(() => {}), [username]);
   useEffect(() => {
@@ -83,6 +85,9 @@ export default function Farm({ me, username }) {
           <Stat label="น้ำหนักเฉลี่ย" value={st ? `${st.avg_w.toFixed(0)} g` : "–"} sub={st && (st.can_harvest || st.status === "harvested") ? `เกรด ${GRADE(st.avg_w)}` : ""} />
           <Stat label="สุขภาพ" value={st ? `${st.health.toFixed(0)}%` : "–"} tone={st && st.health < 50 ? "bad" : ""} />
         </div>
+        <div className="crop-btns">
+          <button className="ghost" onClick={() => setProj(true)} title="เต็มจอสำหรับฉายโปรเจกเตอร์">⛶ Projector View</button>
+        </div>
         {own && (
           <div className="crop-btns">
             {!growing && <button className="primary" disabled={busy} onClick={() => crop("/farm/start")}>เริ่มปลูกผักสลัด</button>}
@@ -92,6 +97,7 @@ export default function Farm({ me, username }) {
         )}
       </section>
 
+      {proj && <ProjectorView username={username} st={st} se={se} act={act} clock={clock} onClose={() => setProj(false)} />}
       {msg && <div className={"notice " + (msg.bad ? "bad" : "ok")} role="status">{msg.text}</div>}
       {hubState !== "online" && <div className="notice warn">MQTT ยังไม่เชื่อมต่อ ค่าบนหน้านี้จะไม่อัปเดตและสั่งงานไม่ได้</div>}
 
@@ -192,19 +198,38 @@ function Stat({ label, value, sub, tone = "" }) {
   return <div className={"stat " + tone}><span>{label}</span><b>{value}</b>{sub && <small>{sub}</small>}</div>;
 }
 
+const FACTOR_HINT = {
+  light: "แสงสะสมต่อวัน ≥ 15 mol/m²/วัน (เปิดไฟ LED ช่วยได้)", ph: "pH 5.5–6.5", ec: "EC 0.8–1.2 mS/cm",
+  temp: "น้ำ 18–24 °C (28 °C = 0.85)", do: "ออกซิเจนละลาย ≥ 6 mg/L", root: "ปั๊มน้ำวนเปิด รากได้น้ำ",
+  balance: "เติมปุ๋ย A และ B เท่ากัน",
+};
+
 function Factors({ f }) {
+  const keys = Object.keys(FACTOR);
+  const rate = keys.reduce((p, k) => p * (f[k] ?? 0), 1);
+  const worst = keys.reduce((a, k) => ((f[k] ?? 0) < (f[a] ?? 0) ? k : a), keys[0]);
   return (
+    <div className="factors-box">
+      <div className="factors-head">
+        <h3>ปัจจัยการเติบโต <span className="muted small">1.00 = ดีที่สุด · 0 = ผักหยุดโต</span></h3>
+        <p className="small">
+          ผักโตได้ <b>{Math.round(rate * 100)}%</b> ของอัตราสูงสุด (ผลคูณของทุกค่า)
+          {rate < 0.995 && <> · ตัวที่ฉุดมากที่สุด: <b>{FACTOR[worst]}</b></>}
+        </p>
+      </div>
     <div className="factors" aria-label="ปัจจัยการเติบโต 1.00 = ดีที่สุด">
       {Object.entries(FACTOR).map(([k, lab]) => {
         const v = f[k] ?? 0;
         return (
-          <div key={k} className="factor" title={`${lab} ${v.toFixed(2)}`}>
+          <div key={k} className="factor" title={`${lab} ${v.toFixed(2)} · ได้ 1.00 เมื่อ ${FACTOR_HINT[k]}`}>
             <span>{lab}</span>
             <div className="bar"><i style={{ width: `${Math.min(100, v * 100)}%` }} className={v < 0.5 ? "bad" : v < 0.8 ? "warn" : ""} /></div>
             <b>{v.toFixed(2)}</b>
           </div>
         );
       })}
+    </div>
+      <p className="factors-foot small muted">ค่าใดต่ำกว่า 0.35 (ยกเว้นแสง) สุขภาพผักจะลดลง · วางเมาส์บนแถบเพื่อดูช่วงที่ได้ 1.00</p>
     </div>
   );
 }
