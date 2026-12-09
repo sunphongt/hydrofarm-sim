@@ -5,14 +5,19 @@ import { drawFarm } from "./scene.js";
 export default function FarmCanvas({ st, se, act, hour, compact = false, animate = false, height }) {
   const ref = useRef(null);
   const data = useRef({});
-  data.current = { st, se, act: act || st?.act || {}, hour, compact };
+  data.current = { st, se, act: act || st?.act || {}, hour, compact, maxH: height || 600 };
 
   useEffect(() => {
     const cv = ref.current;
     let raf = 0, last = 0, stop = false;
     const paint = (now = performance.now()) => {
       const dpr = window.devicePixelRatio || 1;
-      const w = cv.clientWidth, h = cv.clientHeight;
+      const w = cv.clientWidth;
+      if (!data.current.compact) {                       // height follows width: 0.72 x width, 280-600 px
+        const want = Math.round(Math.min(data.current.maxH, Math.max(280, w * 0.72)));
+        if (cv.style.height !== `${want}px`) cv.style.height = `${want}px`;
+      }
+      const h = cv.clientHeight;
       if (cv.width !== Math.round(w * dpr) || cv.height !== Math.round(h * dpr)) {
         cv.width = Math.round(w * dpr); cv.height = Math.round(h * dpr);
       }
@@ -35,7 +40,7 @@ export default function FarmCanvas({ st, se, act, hour, compact = false, animate
 
   useEffect(() => { if (!animate) ref.current?._paint?.(); });
 
-  const style = compact ? { height: height || 96 } : { aspectRatio: "8 / 5", maxHeight: height || 480, minHeight: 255 };
+  const style = compact ? { height: height || 96 } : { height: 440 };   // replaced by the width-based height on first paint
   return <canvas ref={ref} className="farm-canvas" style={style}
     role="img" aria-label={st ? `แปลงผัก ${st.stage || ""} ผักรอด ${st.alive ?? 0} ต้น` : "แปลงผัก"} />;
 }

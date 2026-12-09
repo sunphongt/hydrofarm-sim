@@ -98,7 +98,7 @@ export default function Farm({ me, username }) {
       <div className="farm-grid">
         <div className="col">
         <div className="card scene-card">
-          <FarmCanvas st={st} se={se} act={act} hour={hour} animate height={480} />
+          <FarmCanvas st={st} se={se} act={act} hour={hour} animate height={600} />
           {status === "idle" && <div className="scene-note">{own ? "แปลงว่าง กด ‘เริ่มปลูกผักสลัด’ เพื่อลงต้นกล้า 12 ต้น" : "แปลงว่าง"}</div>}
           {growing && st?.factors && <Factors f={st.factors} />}
         </div>

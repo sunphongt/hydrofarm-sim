@@ -110,76 +110,114 @@ function pipe(ctx, pts, on, t, speed) {
 }
 
 /* Draw one farm.  st = status JSON (hydro/<u>/status), se = sensors JSON, act = actuator states. */
-export function drawFarm(ctx, W, H, { st, se, act = {}, hour = 12, t = 0, compact = false }) {
+export function drawFarm(ctx, W, H, opts) {
   ctx.clearRect(0, 0, W, H);
-  const k = sky(ctx, W, H, hour, compact);
-  const floorY = H * (compact ? 0.86 : 0.8);
+  if (opts.compact) drawCompact(ctx, W, H, opts);
+  else drawFull(ctx, W, H, opts);
+}
+
+function floor(ctx, W, H, floorY) {
   ctx.fillStyle = "#d9cdb4";
   ctx.fillRect(0, floorY, W, H - floorY);
   ctx.fillStyle = "rgba(0,0,0,0.06)";
   ctx.fillRect(0, floorY, W, 3);
+}
 
-  const growing = st?.status === "growing";
-  const ws = st?.w || [];
-  const n = 12;
-  const left = compact ? W * 0.05 : W * 0.24, right = W * 0.97;
-  const chY = compact ? H * 0.68 : H * 0.5;
-  const chH = compact ? 7 : 12;
-  const pitch = (right - left) / n;
+function plantOpts(st, i, t) {
+  const w = st.w[i];
+  const dead = w < 0 || st.status === "dead";
+  return {
+    w, opts: {
+      health: clamp((st.health ?? 100) / 100, 0, 1), wilt: dead ? 1 : clamp(st.wilt ?? 0, 0, 1),
+      seed: (st.seed ?? 1) * 0.37 + i * 1.9, dead, t,
+    },
+  };
+}
 
-  // LED bar
-  if (!compact) {
-    ctx.fillStyle = "#59606b";
-    rr(ctx, left, 10, right - left, 7, 3); ctx.fill();
-    if (act.light) {
-      const g = ctx.createLinearGradient(0, 17, 0, chY);
-      g.addColorStop(0, "rgba(236,110,220,0.22)"); g.addColorStop(1, "rgba(236,110,220,0)");
-      ctx.fillStyle = g;
-      ctx.fillRect(left, 17, right - left, chY - 17);
-      for (let i = 0; i < 24; i++) {
-        ctx.fillStyle = i % 3 ? "rgba(255,90,140,0.95)" : "rgba(120,140,255,0.95)";
-        ctx.fillRect(left + 6 + (i * (right - left - 12)) / 23 - 1.5, 15, 3, 2);
-      }
+function rail(ctx, x0, x1, y, h, holes, pitch) {
+  const g = ctx.createLinearGradient(0, y, 0, y + h);
+  g.addColorStop(0, "#fbfbf8"); g.addColorStop(1, "#c9ccc8");
+  ctx.fillStyle = g;
+  rr(ctx, x0, y, x1 - x0, h, 3); ctx.fill();
+  ctx.fillStyle = "#2c2f33";
+  for (let i = 0; i < holes; i++) {
+    ctx.beginPath(); ctx.ellipse(x0 + pitch * (i + 0.5), y + 1.5, Math.min(pitch * 0.2, 9), 1.8, 0, 0, 7); ctx.fill();
+  }
+}
+
+function film(ctx, x0, x1, y, t, dir, width) {
+  ctx.strokeStyle = "rgba(70,150,210,0.75)"; ctx.lineWidth = width;
+  ctx.setLineDash([6, 8]); ctx.lineDashOffset = -t * 30;
+  ctx.beginPath();
+  if (dir > 0) { ctx.moveTo(x0, y); ctx.lineTo(x1, y); } else { ctx.moveTo(x1, y); ctx.lineTo(x0, y); }
+  ctx.stroke();
+  ctx.setLineDash([]);
+}
+
+// Village thumbnail: one rail of 12, no tank.
+function drawCompact(ctx, W, H, { st, se, act = {}, hour = 12 }) {
+  sky(ctx, W, H, hour, true);
+  const floorY = H * 0.86;
+  floor(ctx, W, H, floorY);
+  const left = W * 0.05, right = W * 0.97, chY = H * 0.68, chH = 7, pitch = (right - left) / 12;
+  ctx.strokeStyle = "#8b8f94"; ctx.lineWidth = 1.5;
+  for (const x of [left + 10, right - 10]) { ctx.beginPath(); ctx.moveTo(x, chY + chH); ctx.lineTo(x, floorY); ctx.stroke(); }
+  const maxLen = Math.min(pitch * 1.35, H * 0.55);
+  if (st && st.status !== "idle" && st.w) {
+    for (let i = 0; i < 12 && i < st.w.length; i++) {
+      const { w, opts } = plantOpts(st, i, 0);
+      drawLettuce(ctx, left + pitch * (i + 0.5), chY + 2, plantSize(w, maxLen), opts);
+    }
+  }
+  rail(ctx, left, right, chY, chH, 12, pitch);
+  if (act.pump && (se?.flow ?? 1) > 0) film(ctx, left + 4, right - 4, chY + chH - 2, 0, 1, 1);
+}
+
+// Farm page: two NFT rails of 6 on a rack, tank under the rack, dosing shelf over the tank.
+function drawFull(ctx, W, H, { st, se, act = {}, hour = 12, t = 0 }) {
+  const k = sky(ctx, W, H, hour, false);
+  const floorY = H * 0.9;
+  floor(ctx, W, H, floorY);
+
+  const tx = W * 0.03, tw = W * 0.25, ty = H * 0.74, th = floorY - ty - 4;
+  const left = W * 0.32, right = W * 0.94, chH = 12, pitch = (right - left) / 6;
+  const y1 = H * 0.4, y2 = H * 0.69;
+  const flowing = !!act.pump && (se?.flow ?? 1) > 0;
+
+  // LED bar over both rails
+  ctx.fillStyle = "#59606b";
+  rr(ctx, left, 10, right - left, 7, 3); ctx.fill();
+  if (act.light) {
+    const g = ctx.createLinearGradient(0, 17, 0, y2);
+    g.addColorStop(0, "rgba(236,110,220,0.22)"); g.addColorStop(1, "rgba(236,110,220,0)");
+    ctx.fillStyle = g;
+    ctx.fillRect(left, 17, right - left, y2 - 17);
+    for (let i = 0; i < 24; i++) {
+      ctx.fillStyle = i % 3 ? "rgba(255,90,140,0.95)" : "rgba(120,140,255,0.95)";
+      ctx.fillRect(left + 6 + (i * (right - left - 12)) / 23 - 1.5, 15, 3, 2);
     }
   }
 
-  // channel stand
-  ctx.strokeStyle = "#8b8f94"; ctx.lineWidth = compact ? 1.5 : 3;
-  for (const x of [left + 10, right - 10]) { ctx.beginPath(); ctx.moveTo(x, chY + chH); ctx.lineTo(x, floorY); ctx.stroke(); }
+  // rack
+  ctx.strokeStyle = "#8b8f94"; ctx.lineWidth = 3;
+  for (const x of [left + 12, right - 12]) { ctx.beginPath(); ctx.moveTo(x, y1 + chH); ctx.lineTo(x, floorY); ctx.stroke(); }
 
-  // plants (behind the channel lip)
-  const maxLen = Math.min(pitch * (compact ? 1.35 : 1.2), H * (compact ? 0.55 : 0.4));
-  for (let i = 0; i < n; i++) {
-    const w = ws[i];
-    if (w === undefined || !st || st.status === "idle") continue;
-    const dead = w < 0 || st.status === "dead";
-    const cx = left + pitch * (i + 0.5);
-    drawLettuce(ctx, cx, chY + 2, plantSize(w, maxLen), {
-      health: clamp((st.health ?? 100) / 100, 0, 1), wilt: dead ? 1 : clamp(st.wilt ?? 0, 0, 1),
-      seed: (st.seed ?? 1) * 0.37 + i * 1.9, dead, t: compact ? 0 : t,
-    });
+  // plants: 0-5 on the upper rail, 6-11 on the lower rail
+  const maxLen = Math.min(pitch * 0.95, (y2 - y1) * 0.6);
+  const live = st && st.status !== "idle" && st.w;
+  for (const [row, y] of [[0, y1], [1, y2]]) {
+    if (live) {
+      for (let j = 0; j < 6; j++) {
+        const i = row * 6 + j;
+        if (i >= st.w.length) continue;
+        const { w, opts } = plantOpts(st, i, t);
+        drawLettuce(ctx, left + pitch * (j + 0.5), y + 2, plantSize(w, maxLen), opts);
+      }
+    }
+    rail(ctx, left, right, y, chH, 6, pitch);
   }
-  // channel
-  const cg = ctx.createLinearGradient(0, chY, 0, chY + chH);
-  cg.addColorStop(0, "#fbfbf8"); cg.addColorStop(1, "#c9ccc8");
-  ctx.fillStyle = cg;
-  rr(ctx, left, chY, right - left, chH, 3); ctx.fill();
-  for (let i = 0; i < n; i++) {
-    ctx.fillStyle = "#2c2f33";
-    ctx.beginPath(); ctx.ellipse(left + pitch * (i + 0.5), chY + 1.5, Math.min(pitch * 0.2, 7), 1.6, 0, 0, 7); ctx.fill();
-  }
-  // water film moving in the channel
-  const flowing = !!act.pump && (se?.flow ?? 1) > 0;
-  if (flowing) {
-    ctx.strokeStyle = "rgba(70,150,210,0.75)"; ctx.lineWidth = compact ? 1 : 2;
-    ctx.setLineDash([6, 8]); ctx.lineDashOffset = -t * 30;
-    ctx.beginPath(); ctx.moveTo(left + 4, chY + chH - 2); ctx.lineTo(right - 4, chY + chH - 2); ctx.stroke();
-    ctx.setLineDash([]);
-  }
-  if (compact) return;
 
   // tank
-  const tx = W * 0.03, tw = W * 0.17, ty = H * 0.56, th = floorY - ty - 4;
   const level = clamp(se?.water_level ?? 0, 0, 100) / 100;
   ctx.fillStyle = "rgba(255,255,255,0.55)";
   rr(ctx, tx, ty, tw, th, 6); ctx.fill();
@@ -192,25 +230,23 @@ export function drawFarm(ctx, W, H, { st, se, act = {}, hour = 12, t = 0, compac
   ctx.lineTo(tx + tw, ty + th); ctx.lineTo(tx, ty + th); ctx.closePath(); ctx.fill();
   if (act.chiller) {
     ctx.strokeStyle = "rgba(255,255,255,0.8)"; ctx.lineWidth = 2;
-    for (let i = 0; i < 3; i++) { const yy = ty + th - 8 - i * 6; ctx.beginPath(); ctx.moveTo(tx + 8, yy); ctx.lineTo(tx + tw - 8, yy); ctx.stroke(); }
+    for (let i = 0; i < 3; i++) { const yy = ty + th - 8 - i * 6; ctx.beginPath(); ctx.moveTo(tx + 26, yy); ctx.lineTo(tx + tw - 8, yy); ctx.stroke(); }
   }
   ctx.restore();
   ctx.strokeStyle = "#7b858c"; ctx.lineWidth = 2;
   rr(ctx, tx, ty, tw, th, 6); ctx.stroke();
-  // level marks: 40 % warning line
-  ctx.strokeStyle = "rgba(200,60,40,0.6)"; ctx.setLineDash([3, 3]); ctx.lineWidth = 1;
+  ctx.strokeStyle = "rgba(200,60,40,0.6)"; ctx.setLineDash([3, 3]); ctx.lineWidth = 1;     // 40 % line
   ctx.beginPath(); ctx.moveTo(tx, ty + th * 0.6); ctx.lineTo(tx + tw, ty + th * 0.6); ctx.stroke(); ctx.setLineDash([]);
 
-  // NFT loop: pump -> riser -> channel inlet (left) ... channel outlet (right) -> return line -> tank
-  const px = tx + tw * 0.75, py = ty + th - 10;
-  const outX = right - 6, retY = ty + 10, spoutX = tx + tw - 8;
-  pipe(ctx, [[px, py], [px, chY + 4], [left + 2, chY + 4]], flowing, t, 46);
-  pipe(ctx, [[outX, chY + chH - 1], [outX, retY], [spoutX, retY]], flowing, t, 46);
-  // channel outlet cap
-  ctx.fillStyle = "#c9ccc8";
-  rr(ctx, outX - 5, chY + chH - 3, 10, 6, 2); ctx.fill();
+  // NFT loop: pump -> riser -> upper rail (left to right) -> drop -> lower rail (right to left) -> return -> tank
+  const px = tx + 14, py = ty + th - 10;
+  const dropX = right - 6, outX = left + 6, retY = ty + 10, spoutX = tx + tw - 10;
+  pipe(ctx, [[px, py], [px, y1 + 4], [left + 2, y1 + 4]], flowing, t, 46);
+  pipe(ctx, [[dropX, y1 + chH - 1], [dropX, y2 + 4]], flowing, t, 46);
+  pipe(ctx, [[outX, y2 + chH - 1], [outX, retY], [spoutX, retY]], flowing, t, 46);
   if (flowing) {
-    // stream falling from the return spout onto the water surface, with ripples
+    film(ctx, left + 4, right - 4, y1 + chH - 2, t, 1, 2);
+    film(ctx, left + 4, right - 4, y2 + chH - 2, t, -1, 2);
     const yTop = retY + 3, ySurf = Math.max(yTop + 2, wy);
     ctx.save(); rr(ctx, tx, ty, tw, th, 6); ctx.clip();
     if (ySurf - yTop > 3) {
@@ -222,39 +258,50 @@ export function drawFarm(ctx, W, H, { st, se, act = {}, hour = 12, t = 0, compac
       ctx.setLineDash([]);
     }
     ctx.strokeStyle = "rgba(255,255,255,0.7)"; ctx.lineWidth = 1;
-    for (let k = 0; k < 2; k++) {
-      const ph = (t * 1.4 + k * 0.5) % 1;
+    for (let q = 0; q < 2; q++) {
+      const ph = (t * 1.4 + q * 0.5) % 1;
       ctx.globalAlpha = 1 - ph;
       ctx.beginPath(); ctx.ellipse(spoutX, ySurf + 1, 2 + ph * 9, 1 + ph * 2.2, 0, 0, 7); ctx.stroke();
     }
     ctx.globalAlpha = 1;
     ctx.restore();
   }
-  // pump body
+  // pump
   ctx.fillStyle = act.pump ? "#2f7fbf" : "#7d8790";
-  ctx.beginPath(); ctx.arc(tx + tw * 0.75, ty + th - 10, 7, 0, 7); ctx.fill();
+  ctx.beginPath(); ctx.arc(px, py, 8, 0, 7); ctx.fill();
   if (act.pump) {
     ctx.strokeStyle = "#fff"; ctx.lineWidth = 1.5;
     const a = t * 8;
-    ctx.beginPath(); ctx.moveTo(tx + tw * 0.75 + Math.cos(a) * 5, ty + th - 10 + Math.sin(a) * 5);
-    ctx.lineTo(tx + tw * 0.75 - Math.cos(a) * 5, ty + th - 10 - Math.sin(a) * 5); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(px + Math.cos(a) * 5.5, py + Math.sin(a) * 5.5); ctx.lineTo(px - Math.cos(a) * 5.5, py - Math.sin(a) * 5.5); ctx.stroke();
   }
-  // dosing bottles above the tank
-  const bottles = [["dose_a", "A", "#5d8f3a"], ["dose_b", "B", "#3f6fa3"], ["ph_down", "−", "#b8573c"], ["ph_up", "+", "#8a5aa8"], ["refill", "H₂O", "#4aa0d8"]];
-  const bw = tw / bottles.length;
+
+  // dosing shelf over the tank, right of the riser: A, B, pH-, pH+, tap water
+  const bottles = [["dose_a", "A", "#5d8f3a"], ["dose_b", "B", "#3f6fa3"], ["ph_down", "pH−", "#b8573c"], ["ph_up", "pH+", "#8a5aa8"], ["refill", "H₂O", "#4aa0d8"]];
+  const sx0 = px + 12, sx1 = tx + tw, bw = (sx1 - sx0) / bottles.length;
+  const bh = clamp(H * 0.09, 28, 56), by = ty - bh - 26, fs = clamp(bw * 0.34, 9, 14);
+  ctx.fillStyle = "#8b8f94";
+  ctx.fillRect(sx0 - 2, by + bh + 1, sx1 - sx0 + 2, 3);
   bottles.forEach(([key, lab, col], i) => {
-    const bx = tx + i * bw + bw * 0.18, by = ty - 34, bW = bw * 0.64;
-    ctx.fillStyle = act[key] ? col : "rgba(120,125,130,0.45)";
-    rr(ctx, bx, by, bW, 22, 3); ctx.fill();
-    ctx.fillStyle = "#fff"; ctx.font = "600 9px 'IBM Plex Sans Thai', sans-serif"; ctx.textAlign = "center";
-    ctx.fillText(lab, bx + bW / 2, by + 14);
+    const bW = bw * 0.84, bx = sx0 + i * bw + (bw - bW) / 2;
+    ctx.fillStyle = act[key] ? col : "rgba(120,125,130,0.5)";
+    rr(ctx, bx + bW * 0.3, by - 6, bW * 0.4, 8, 2); ctx.fill();
+    rr(ctx, bx, by, bW, bh, 6); ctx.fill();
+    if (bW >= 22) {                                   // labels only where they fit (not on phones)
+      ctx.fillStyle = "#fff"; ctx.font = `700 ${fs.toFixed(1)}px 'IBM Plex Sans Thai', sans-serif`; ctx.textAlign = "center";
+      ctx.fillText(lab, bx + bW / 2, by + bh / 2 + fs / 3);
+    }
     if (act[key]) {
       ctx.fillStyle = col;
-      for (let d = 0; d < 2; d++) { const yy = by + 24 + ((t * 30 + d * 6) % 10); ctx.beginPath(); ctx.arc(bx + bW / 2, yy, 1.6, 0, 7); ctx.fill(); }
+      const fall = Math.max(10, wy - (by + bh + 6));
+      for (let d = 0; d < 3; d++) {
+        const yy = by + bh + 6 + ((t * 60 + (d * fall) / 3) % fall);
+        ctx.beginPath(); ctx.arc(bx + bW / 2, yy, 2.4, 0, 7); ctx.fill();
+      }
     }
   });
+  ctx.textAlign = "right";
+  ctx.fillStyle = "#1f2b26";
+  ctx.font = "600 12px 'IBM Plex Mono', monospace";
+  ctx.fillText(`${Math.round(level * 100)}%`, tx + tw - 6, ty + th - 6);
   ctx.textAlign = "left";
-  ctx.fillStyle = k > 0.5 ? "#33413a" : "#e6e9e4";
-  ctx.font = "600 11px 'IBM Plex Mono', monospace";
-  ctx.fillText(`${Math.round(level * 100)}%`, tx + 4, ty + th - 4 - (level > 0.12 ? 0 : 0));
 }
