@@ -35,7 +35,7 @@ export default function FarmCanvas({ st, se, act, hour, compact = false, animate
 
   useEffect(() => { if (!animate) ref.current?._paint?.(); });
 
-  const style = compact ? { height: height || 96 } : { aspectRatio: "12 / 5", maxHeight: height || 320, minHeight: 170 };
+  const style = compact ? { height: height || 96 } : { aspectRatio: "8 / 5", maxHeight: height || 480, minHeight: 255 };
   return <canvas ref={ref} className="farm-canvas" style={style}
     role="img" aria-label={st ? `แปลงผัก ${st.stage || ""} ผักรอด ${st.alive ?? 0} ต้น` : "แปลงผัก"} />;
 }

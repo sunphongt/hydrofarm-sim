@@ -148,7 +148,7 @@ export function drawFarm(ctx, W, H, { st, se, act = {}, hour = 12, t = 0, compac
   for (const x of [left + 10, right - 10]) { ctx.beginPath(); ctx.moveTo(x, chY + chH); ctx.lineTo(x, floorY); ctx.stroke(); }
 
   // plants (behind the channel lip)
-  const maxLen = Math.min(pitch * (compact ? 1.35 : 1.0), H * (compact ? 0.55 : 0.4));
+  const maxLen = Math.min(pitch * (compact ? 1.35 : 1.2), H * (compact ? 0.55 : 0.4));
   for (let i = 0; i < n; i++) {
     const w = ws[i];
     if (w === undefined || !st || st.status === "idle") continue;
