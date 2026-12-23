@@ -16,7 +16,8 @@ from .sim.model import EC_PER_ML_PER_L, N_PLANTS, START_EC, START_VOL_L
 
 WEIGHTS = {"growth": 40.0, "survival": 20.0, "saving": 40.0}
 GROWTH_REF = 4.0                                             # g per plant per day
-SAVING_REF = {"water": 40.0, "energy": 10.0, "fert": 400.0}  # L, kWh, mL (A+B) per kg harvested
+SAVING_REF = {"water": 40.0, "energy": 40.0, "fert": 400.0}  # L, kWh, mL (A+B) per kg harvested
+BAHT_PER_KWH = 4.0                                           # electricity price, shown only; not part of the score
 START_FERT_ML = START_EC * START_VOL_L / EC_PER_ML_PER_L     # A+B already in the starting solution (300 mL)
 
 
@@ -33,6 +34,7 @@ def crop_score(day: float, alive: int, yield_g: float, avg_w: float, used: dict 
            "survival": WEIGHTS["survival"] * (alive or 0) / N_PLANTS,
            "saving": WEIGHTS["saving"] * sum(part.values()) / len(part)}
     return {"score": round(sum(pts.values()), 1), "g_per_day": round(per_day, 2),
+            "energy_baht": round(total["energy"] * BAHT_PER_KWH, 2),
             **{f"pts_{k}": round(v, 1) for k, v in pts.items()},
             **{f"{k}_per_kg": None if v is None else round(v, 1) for k, v in per_kg.items()}}
 

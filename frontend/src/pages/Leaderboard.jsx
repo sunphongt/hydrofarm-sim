@@ -21,16 +21,17 @@ export default function Leaderboard({ me }) {
             <li><b>ต้นรอด {w.survival}</b> – จำนวนต้นที่รอดตอนเก็บเกี่ยว จาก 12 ต้น</li>
             <li><b>ความประหยัด {w.saving}</b> – น้ำ ไฟฟ้า และปุ๋ย A+B ที่ใช้ต่อผลผลิต 1 kg อย่างละ 1 ใน 3 ได้เต็มเมื่อใช้ไม่เกิน {ref.water} L, {ref.energy} kWh และ {ref.fert} mL ถ้าใช้เป็น 2 เท่าได้ครึ่งหนึ่ง (นับสารละลายตั้งต้นในถังด้วย)</li>
           </ul>
+          <p className="muted small">ค่าไฟคิดจากไฟฟ้าที่ใช้ทั้งรอบปลูก × {data.rule.baht_per_kwh} บาท/kWh แสดงให้ดูเท่านั้น ไม่ได้คิดเป็นคะแนนเพิ่ม</p>
         </div>
       )}
       <div className="card table-wrap">
         <table>
           <thead>
             <tr><th>#</th><th>นักศึกษา</th><th className="num">คะแนนรวม</th><th className="num">น้ำหนัก/วัน</th><th className="num">ต้นรอด</th><th className="num">ประหยัด</th>
-              <th className="num">ขายได้ (g)</th><th className="num">ใบไหม้ (%)</th><th>เกรด</th><th className="num">วัน</th><th className="num">น้ำ (L/kg)</th><th className="num">ไฟฟ้า (kWh/kg)</th><th className="num">ปุ๋ย (mL/kg)</th><th className="num">รอบที่เก็บ</th></tr>
+              <th className="num">ขายได้ (g)</th><th className="num">ใบไหม้ (%)</th><th>เกรด</th><th className="num">วัน</th><th className="num">น้ำ (L/kg)</th><th className="num">ไฟฟ้า (kWh/kg)</th><th className="num">ค่าไฟ (บาท)</th><th className="num">ปุ๋ย (mL/kg)</th><th className="num">รอบที่เก็บ</th></tr>
           </thead>
           <tbody>
-            {rows?.length === 0 && <tr><td colSpan="14" className="muted">ยังไม่มีใครเก็บเกี่ยว</td></tr>}
+            {rows?.length === 0 && <tr><td colSpan="15" className="muted">ยังไม่มีใครเก็บเกี่ยว</td></tr>}
             {rows?.map((r, i) => (
               <tr key={r.id} className={r.username === me.username ? "mine" : ""}>
                 <td>{i + 1}</td>
@@ -45,6 +46,7 @@ export default function Leaderboard({ me }) {
                 <td className="num">{r.day}</td>
                 <td className="num">{n(r.water_per_kg)}</td>
                 <td className="num">{n(r.energy_per_kg)}</td>
+                <td className="num">{n(r.energy_baht, 0)}</td>
                 <td className="num">{n(r.fert_per_kg, 0)}</td>
                 <td className="num">{r.rounds}</td>
               </tr>

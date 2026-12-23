@@ -18,7 +18,7 @@ from werkzeug.security import check_password_hash, generate_password_hash
 
 from . import config, db, topics as T
 from .engine import ENGINE
-from .scoring import GROWTH_REF, SAVING_REF, WEIGHTS, best_per_user, crop_score
+from .scoring import BAHT_PER_KWH, GROWTH_REF, SAVING_REF, WEIGHTS, best_per_user, crop_score
 from .sim.model import ACTUATORS, HARVEST_DAY, POWER_W, SENSORS, TARGET, grade
 
 log = logging.getLogger("hydrofarm.app")
@@ -232,7 +232,8 @@ def create_app() -> Flask:
                              .where(db.Crop.status == "harvested")).all()
         scored = [dict(_crop_json(c), username=un, name=nm, **_score(c)) for c, un, nm in rows]
         return jsonify(rows=best_per_user(scored),
-                       rule={"weights": WEIGHTS, "growth_ref": GROWTH_REF, "saving_ref": SAVING_REF})
+                       rule={"weights": WEIGHTS, "growth_ref": GROWTH_REF, "saving_ref": SAVING_REF,
+                             "baht_per_kwh": BAHT_PER_KWH})
 
     # ------------------------------------------------------------ examples for students' own controllers
     @app.get("/api/examples/<kind>")
