@@ -11,11 +11,15 @@ const ACTS = ["pump", "refill", "dose_a", "dose_b", "ph_down", "ph_up", "chiller
 // big sensor numbers and actuator states underneath.  Esc or the close button leaves it.
 export default function ProjectorView({ username, st, se, act = {}, clock, onClose }) {
   const box = useRef(null);
+  // The parent re-renders on every MQTT message and passes a new onClose each time.  Keep the latest one in a
+  // ref so the effect below runs once: re-running it would leave full screen and close the view by itself.
+  const close = useRef(onClose);
+  close.current = onClose;
   useEffect(() => {
     const el = box.current;
     el.requestFullscreen?.().catch(() => {});            // falls back to a fixed overlay when refused
-    const onFs = () => { if (!document.fullscreenElement) onClose(); };
-    const onKey = (e) => { if (e.key === "Escape") onClose(); };
+    const onFs = () => { if (!document.fullscreenElement) close.current(); };
+    const onKey = (e) => { if (e.key === "Escape") close.current(); };
     document.addEventListener("fullscreenchange", onFs);
     window.addEventListener("keydown", onKey);
     return () => {
@@ -23,7 +27,7 @@ export default function ProjectorView({ username, st, se, act = {}, clock, onClo
       window.removeEventListener("keydown", onKey);
       if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
     };
-  }, [onClose]);
+  }, []);
 
   const hour = clock ? clock.sim_h % 24 : 12;
   return (
