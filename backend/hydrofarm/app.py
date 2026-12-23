@@ -354,7 +354,7 @@ def create_app() -> Flask:
         w = csv.writer(buf)
         w.writerow(["username", "name", "crop_id", "status", "day", "alive", "yield_g", "avg_w", "grade",
                     "water_L", "overflow_L", "a_mL", "b_mL", "acid_mL", "base_mL", "energy_kWh",
-                    "score", "pts_growth", "pts_survival", "pts_saving"])
+                    "score", "pts_growth", "pts_survival", "pts_saving", "tipburn_pct"])
         with db.Session() as s:
             for c, un, nm in s.execute(select(db.Crop, db.User.username, db.User.name)
                                        .join(db.User, db.User.id == db.Crop.user_id).order_by(db.User.username, db.Crop.id)):
@@ -362,7 +362,8 @@ def create_app() -> Flask:
                 sc = _score(c) if c.status == "harvested" else {}
                 w.writerow([un, nm, c.id, c.status, round(c.day, 1), c.alive, c.yield_g, c.avg_w, c.grade] +
                            [us.get(k, "") for k in ("water_L", "overflow_L", "a_mL", "b_mL", "acid_mL", "base_mL", "energy_kWh")] +
-                           [sc.get(k, "") for k in ("score", "pts_growth", "pts_survival", "pts_saving")])
+                           [sc.get(k, "") for k in ("score", "pts_growth", "pts_survival", "pts_saving")] +
+                           [us.get("tipburn_pct", "")])
         return Response("﻿" + buf.getvalue(), mimetype="text/csv; charset=utf-8",
                         headers={"Content-Disposition": 'attachment; filename="hydrofarm_results.csv"'})
 

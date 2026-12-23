@@ -51,6 +51,8 @@
 ```json
 {"status":"growing","stage":"เติบโต","crop_id":12,"day":11.5,"health":100.0,
  "alive":12,"plants":12,"avg_w":14.2,"total_w":170.4,
+ "sell_avg_w":14.2,"sell_total_w":170.4,"tipburn":0.0,
+ "dli_today":8.42,"dli_last":15.6,"over_days":0,
  "w":[13.1,15.0,-4.2, ...], "wilt":0.0, "can_harvest":false,
  "factors":{"light":0.76,"ph":0.83,"ec":1.0,"temp":1.0,"do":1.0,"root":1.0,"balance":1.0},
  "used":{"water_L":0,"a_mL":0,"b_mL":0,"acid_mL":1.7,"base_mL":0,"energy_Wh":19974},
@@ -58,6 +60,9 @@
 ```
 
 - `w` เป็นน้ำหนักสดของแต่ละต้น (กรัม) ค่าติดลบหมายถึงต้นนั้นตายแล้ว
+- `dli_today` คือแสงสะสมตั้งแต่ 00:00 ของวันนี้ (mol/m²) `dli_last` คือยอดของเมื่อวาน ใช้ตัดสินใจเปิดปิดไฟ LED ได้
+- `over_days` คือจำนวนวันที่แสงเกิน 20 mol/m² ติดกัน ครบ 3 วันปลายใบเริ่มไหม้ `tipburn` คือเปอร์เซ็นต์น้ำหนักที่ขายไม่ได้
+- `sell_avg_w` และ `sell_total_w` คือน้ำหนักหลังหักใบไหม้ ใช้คิดเกรดและอันดับ
 - `factors` คือตัวคูณการเติบโต 0–1 แต่ละปัจจัย ค่าที่ต่ำที่สุดคือสิ่งที่ฉุดผักอยู่
 - `status` เป็นได้ `idle`, `growing`, `dead`, `harvested`, `stopped`
 

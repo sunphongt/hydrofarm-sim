@@ -17,7 +17,7 @@ export default function Leaderboard({ me }) {
         <div className="card">
           <b>วิธีคิดคะแนน</b>
           <ul className="rank-rule">
-            <li><b>น้ำหนักเฉลี่ยต่อวัน {w.growth}</b> – น้ำหนักเฉลี่ยต่อต้น ÷ จำนวนวันที่ปลูก ได้เต็มที่ {data.rule.growth_ref} g/วัน (เท่ากับ 120 g ในวันที่ 30)</li>
+            <li><b>น้ำหนักเฉลี่ยต่อวัน {w.growth}</b> – น้ำหนักที่ขายได้เฉลี่ยต่อต้น (หักใบไหม้แล้ว) ÷ จำนวนวันที่ปลูก ได้เต็มที่ {data.rule.growth_ref} g/วัน (เท่ากับ 120 g ในวันที่ 30)</li>
             <li><b>ต้นรอด {w.survival}</b> – จำนวนต้นที่รอดตอนเก็บเกี่ยว จาก 12 ต้น</li>
             <li><b>ความประหยัด {w.saving}</b> – น้ำ ไฟฟ้า และปุ๋ย A+B ที่ใช้ต่อผลผลิต 1 kg อย่างละ 1 ใน 3 ได้เต็มเมื่อใช้ไม่เกิน {ref.water} L, {ref.energy} kWh และ {ref.fert} mL ถ้าใช้เป็น 2 เท่าได้ครึ่งหนึ่ง (นับสารละลายตั้งต้นในถังด้วย)</li>
           </ul>
@@ -27,10 +27,10 @@ export default function Leaderboard({ me }) {
         <table>
           <thead>
             <tr><th>#</th><th>นักศึกษา</th><th className="num">คะแนนรวม</th><th className="num">น้ำหนัก/วัน</th><th className="num">ต้นรอด</th><th className="num">ประหยัด</th>
-              <th className="num">ผลผลิต (g)</th><th>เกรด</th><th className="num">วัน</th><th className="num">น้ำ (L/kg)</th><th className="num">ไฟฟ้า (kWh/kg)</th><th className="num">ปุ๋ย (mL/kg)</th><th className="num">รอบที่เก็บ</th></tr>
+              <th className="num">ขายได้ (g)</th><th className="num">ใบไหม้ (%)</th><th>เกรด</th><th className="num">วัน</th><th className="num">น้ำ (L/kg)</th><th className="num">ไฟฟ้า (kWh/kg)</th><th className="num">ปุ๋ย (mL/kg)</th><th className="num">รอบที่เก็บ</th></tr>
           </thead>
           <tbody>
-            {rows?.length === 0 && <tr><td colSpan="13" className="muted">ยังไม่มีใครเก็บเกี่ยว</td></tr>}
+            {rows?.length === 0 && <tr><td colSpan="14" className="muted">ยังไม่มีใครเก็บเกี่ยว</td></tr>}
             {rows?.map((r, i) => (
               <tr key={r.id} className={r.username === me.username ? "mine" : ""}>
                 <td>{i + 1}</td>
@@ -40,6 +40,7 @@ export default function Leaderboard({ me }) {
                 <td className="num">{n(r.pts_survival)}</td>
                 <td className="num">{n(r.pts_saving)}</td>
                 <td className="num">{n(r.yield_g, 0)}</td>
+                <td className="num">{n(r.used?.tipburn_pct, 0)}</td>
                 <td><span className={"grade g" + r.grade}>{r.grade}</span></td>
                 <td className="num">{r.day}</td>
                 <td className="num">{n(r.water_per_kg)}</td>

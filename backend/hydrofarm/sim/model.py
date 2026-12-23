@@ -41,6 +41,12 @@ TAP_PH = 7.2
 NUTRIENT_PER_G = 0.035            # EC*L of nutrients taken up per g of fresh-weight growth
 TANK_EVAP_L_PER_DAY = 0.3
 CHILLER_C_PER_H = 1.5
+# Tipburn from too much light.  Full sun alone gives at most ~15 mol/m²/d, so it only comes from the LED.
+# (Real tipburn also depends on calcium, air flow and humidity; this keeps only the light part.)
+DLI_LIMIT = 20.0                  # mol/m²/d ; a calendar day above this is an "over-light" day
+TIPBURN_AFTER_DAYS = 3            # damage starts at the end of the 3rd over-light day in a row
+TIPBURN_PER_MOL = 0.1             # % of the fresh weight lost per day for each mol/m²/d above the limit
+TIPBURN_MAX = 50.0                # %
 LED_PPFD = 220.0                  # µmol/m²/s added by the grow light
 SUN_PEAK_PPFD = 550.0             # under the translucent roof on a clear day
 
@@ -182,6 +188,12 @@ class Farm:
     used: dict = field(default_factory=lambda: {"water_L": 0.0, "overflow_L": 0.0, "a_mL": 0.0, "b_mL": 0.0,
                                                  "acid_mL": 0.0, "base_mL": 0.0, "energy_Wh": 0.0})
     flags: dict = field(default_factory=dict)            # one-shot alert latches
+    light_day: int = -1             # class day that dli_today belongs to
+    dli_today: float = 0.0          # light received since 00:00 (mol/m²)
+    dli_last: float = 0.0           # total of the previous day
+    over_days: int = 0              # over-light days in a row
+    tipburn: float = 0.0            # % of the fresh weight that cannot be sold; never heals
+    tipburn_on: bool = False        # False for crops planted before this rule existed
     seed: int = 1
     factors: dict = field(default_factory=dict)          # last growth factors (for the UI)
 
@@ -199,6 +211,8 @@ class Farm:
         self.alive = [True] * N_PLANTS
         self.used = {k: 0.0 for k in self.used}
         self.flags = {}
+        self.light_day, self.dli_today, self.dli_last = -1, 0.0, 0.0
+        self.over_days, self.tipburn, self.tipburn_on = 0, 0.0, True
         self.seed = r.randint(1, 10_000)
 
     def day(self, sim_h: float) -> float:
@@ -315,8 +329,31 @@ class Farm:
             ev += self._grow(env, dt_h, sim_h, ppfd)
         return ev
 
-    def _grow(self, env, dt_h, sim_h, ppfd):
+    def _light_day(self, env, dt_h, ppfd):
+        """Add up the light of each calendar day; several over-light days in a row burn the leaf tips."""
         ev = []
+        if env["day"] != self.light_day:
+            if self.light_day >= 0:
+                self.dli_last = self.dli_today
+                self.over_days = self.over_days + 1 if self.dli_last > DLI_LIMIT else 0
+                if self.tipburn_on and self.over_days >= TIPBURN_AFTER_DAYS:
+                    if self.tipburn == 0:
+                        ev.append(("bad", f"ปลายใบเริ่มไหม้ แสงเกิน {DLI_LIMIT:.0f} mol/m² ติดกัน {self.over_days} วัน "
+                                          "น้ำหนักที่ขายได้จะลดลงทุกวันจนกว่าจะลดเวลาเปิดไฟ LED"))
+                    self.tipburn = min(TIPBURN_MAX, self.tipburn + TIPBURN_PER_MOL * (self.dli_last - DLI_LIMIT))
+            self.light_day, self.dli_today = env["day"], 0.0
+            self.flags["dli"] = False
+        self.dli_today += ppfd * 0.0036 * dt_h
+        if self.tipburn_on and self.dli_today > DLI_LIMIT and not self.flags.get("dli"):
+            self.flags["dli"] = True
+            n = self.over_days + 1
+            then = (f"เกินติดกัน {TIPBURN_AFTER_DAYS} วัน ปลายใบจะไหม้" if n < TIPBURN_AFTER_DAYS
+                    else f"ใบไหม้แล้ว {self.tipburn:.0f} % และจะเพิ่มขึ้นอีกเมื่อสิ้นวัน")
+            ev.append(("warn", f"แสงสะสมวันนี้เกิน {DLI_LIMIT:.0f} mol/m² แล้ว (ติดกันเป็นวันที่ {n}) ควรปิดไฟ LED {then}"))
+        return ev
+
+    def _grow(self, env, dt_h, sim_h, ppfd):
+        ev = self._light_day(env, dt_h, ppfd)
         fac = {"light": f_light(self.dli), "ph": f_ph(self.ph), "ec": f_ec(self.ec), "temp": f_temp(self.tw),
                "do": f_do(self.do), "root": f_root(self.m), "balance": f_balance(self.a, self.b)}
         self.factors = fac
@@ -415,6 +452,7 @@ class Farm:
     def summary(self, sim_h: float) -> dict:
         alive = [w for w, al in zip(self.w, self.alive) if al]
         d = self.day(sim_h)
+        sell = 1 - self.tipburn / 100
         if self.status != "growing":
             stage = {"idle": "ว่าง", "dead": "ผักตาย", "harvested": "เก็บเกี่ยวแล้ว", "stopped": "หยุดปลูก"}.get(self.status, self.status)
         elif d < 7:
@@ -433,6 +471,10 @@ class Farm:
             "alive": sum(self.alive), "plants": N_PLANTS,
             "avg_w": round(sum(alive) / len(alive), 1) if alive else 0.0,
             "total_w": round(sum(alive), 1),
+            "sell_avg_w": round(sell * sum(alive) / len(alive), 1) if alive else 0.0,
+            "sell_total_w": round(sell * sum(alive), 1),
+            "tipburn": round(self.tipburn, 1), "dli_today": round(self.dli_today, 2), "dli_last": round(self.dli_last, 1),
+            "over_days": self.over_days,
             "w": [round(w, 1) if al else -round(w, 1) for w, al in zip(self.w, self.alive)],
             "wilt": round(1 - f_root(self.m), 2), "can_harvest": self.status == "growing" and d >= HARVEST_DAY,
             "factors": {k: round(v, 2) for k, v in self.factors.items()} if self.status == "growing" else {},

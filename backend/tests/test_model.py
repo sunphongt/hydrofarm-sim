@@ -98,3 +98,43 @@ def test_parse_command():
     assert parse_command('{"state":"OFF","duration":5}') == (False, None)
     assert parse_command("maybe") is None
     assert parse_command("{bad json") is None
+
+
+def _grow_with_led(led, days=30, on=True):
+    f = new_farm()
+    f.tipburn_on = on
+    ev, h = [], 8.0
+    while h < 8.0 + 24 * days:
+        e = environment(h)
+        f.ph, f.vol, f.a, f.b, f.tw = 6.0, 36.0, 18.0, 18.0, 21.0      # everything but light is ideal
+        f.act["light"] = led(e, f)
+        ev += f.step(e, 0.1, 0.0, h)
+        h += 0.1
+    return f, f.summary(h), ev
+
+
+def test_led_all_day_burns_the_leaves():
+    f, s, ev = _grow_with_led(lambda e, f: True)
+    assert 20 < s["tipburn"] < 35 and s["sell_avg_w"] < 0.8 * s["avg_w"]
+    assert abs(s["sell_total_w"] - s["total_w"] * (1 - f.tipburn / 100)) < 0.1
+    assert sum("ปลายใบเริ่มไหม้" in m for _, m in ev) == 1
+    assert 25 <= sum("แสงสะสมวันนี้เกิน" in m for _, m in ev) <= 31      # one warning a day
+
+
+def test_led_by_need_and_sun_alone_do_not_burn():
+    for led in (lambda e, f: False, lambda e, f: e["hour"] >= 16 and f.dli_today < 18):
+        _, s, ev = _grow_with_led(led)
+        assert s["tipburn"] == 0 and s["sell_avg_w"] == s["avg_w"] and not any("แสงสะสม" in m for _, m in ev)
+
+
+def test_two_over_light_days_do_no_damage():
+    f, s, _ = _grow_with_led(lambda e, f: e["day"] < 3, days=6)       # days 0-2, planted at 08:00 on day 0
+    assert f.over_days == 0 and s["tipburn"] < 1.5
+
+
+def test_crop_planted_before_the_rule_is_not_affected():
+    old = {k: v for k, v in new_farm().to_dict().items()
+           if k not in ("light_day", "dli_today", "dli_last", "over_days", "tipburn", "tipburn_on")}
+    assert Farm.from_dict(old).tipburn_on is False
+    _, s, ev = _grow_with_led(lambda e, f: True, on=False)
+    assert s["tipburn"] == 0 and s["sell_avg_w"] == s["avg_w"] and not any("แสงสะสม" in m for _, m in ev)

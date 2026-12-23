@@ -189,7 +189,8 @@ class Engine:
             f.status = "harvested" if mode == "harvest" else "stopped"
             f.end_h = self.sim_h
             self._finish_crop(username, f, s)
-        msg = (f"เก็บเกี่ยวได้ {s['total_w']:.0f} g จาก {s['alive']} ต้น เกรด {grade(s['avg_w'])}"
+        burn = f" (ตัดใบไหม้ทิ้ง {s['tipburn']:.0f} % จาก {s['total_w']:.0f} g)" if s["tipburn"] >= 0.5 else ""
+        msg = (f"เก็บเกี่ยวได้ {s['sell_total_w']:.0f} g จาก {s['alive']} ต้น เกรด {grade(s['sell_avg_w'])}{burn}"
                if mode == "harvest" else "หยุดการปลูก" + (f" (โดย {by})" if by else ""))
         self._event(username, "ok" if mode == "harvest" else "warn", msg)
         self._publish_farm(username, full=True)
@@ -200,9 +201,11 @@ class Engine:
         status = f.status
         used = dict(s["used"])
         used["energy_kWh"] = round(used.pop("energy_Wh", 0) / 1000, 2)
+        used["tipburn_pct"] = s["tipburn"]
+        # results, grade and ranking use the weight that can be sold (fresh weight minus tipburn)
         self.db_job(("crop_end", f.crop_id, status, self.sim_h, s["day"], s["alive"],
-                     s["total_w"] if status == "harvested" else 0.0, s["avg_w"],
-                     grade(s["avg_w"]) if status == "harvested" else "", used))
+                     s["sell_total_w"] if status == "harvested" else 0.0, s["sell_avg_w"],
+                     grade(s["sell_avg_w"]) if status == "harvested" else "", used))
 
     # ------------------------------------------------------------ commands from MQTT
     def on_command(self, username: str, actuator: str, payload: str):

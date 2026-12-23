@@ -82,7 +82,7 @@ export default function Farm({ me, username }) {
           <Stat label="สถานะ" value={st?.stage || "–"} tone={status === "dead" ? "bad" : growing ? "ok" : ""} />
           <Stat label="วันที่ปลูก" value={st ? st.day.toFixed(1) : "–"} />
           <Stat label="ผักรอด" value={st ? `${st.alive}/${st.plants}` : "–"} />
-          <Stat label="น้ำหนักเฉลี่ย" value={st ? `${st.avg_w.toFixed(0)} g` : "–"} sub={st && (st.can_harvest || st.status === "harvested") ? `เกรด ${GRADE(st.avg_w)}` : ""} />
+          <Stat label="น้ำหนักเฉลี่ย" value={st ? `${st.avg_w.toFixed(0)} g` : "–"} sub={st && (st.can_harvest || st.status === "harvested") ? `เกรด ${GRADE(st.sell_avg_w ?? st.avg_w)}` : ""} />
           <Stat label="สุขภาพ" value={st ? `${st.health.toFixed(0)}%` : "–"} tone={st && st.health < 50 ? "bad" : ""} />
         </div>
         <div className="crop-btns">
@@ -107,6 +107,7 @@ export default function Farm({ me, username }) {
           <FarmCanvas st={st} se={se} act={act} hour={hour} animate height={600} />
           {status === "idle" && <div className="scene-note">{own ? "แปลงว่าง กด ‘เริ่มปลูกผักสลัด’ เพื่อลงต้นกล้า 12 ต้น" : "แปลงว่าง"}</div>}
           {growing && st?.factors && <Factors f={st.factors} />}
+          {growing && typeof st?.dli_today === "number" && <DayLight st={st} />}
         </div>
         <div className="card events">
           <h2>เหตุการณ์ <span className="muted small">hydro/{username}/event</span></h2>
@@ -230,6 +231,26 @@ function Factors({ f }) {
       })}
     </div>
       <p className="factors-foot small muted">ค่าใดต่ำกว่า 0.35 (ยกเว้นแสง) สุขภาพผักจะลดลง · วางเมาส์บนแถบเพื่อดูช่วงที่ได้ 1.00</p>
+    </div>
+  );
+}
+
+// Light received since 00:00 against the target (15) and the tipburn limit (20 mol/m²/day).
+function DayLight({ st }) {
+  const v = st.dli_today, over = v > 20, burnt = st.tipburn > 0;
+  return (
+    <div className="factors-box">
+      <div className="factors-head">
+        <h3>แสงสะสมวันนี้ <span className="muted small">พอที่ 15 · เกิน 20 mol/m² ติดกัน 3 วัน ปลายใบไหม้</span></h3>
+      </div>
+      <div className="daylight">
+        <div className="bar" aria-hidden="true"><i style={{ width: `${Math.min(100, v / 30 * 100)}%` }} className={over ? "bad" : v > 15 ? "warn" : ""} /><u style={{ left: "50%" }} /><u style={{ left: "66.7%" }} /></div>
+        <b>{v.toFixed(1)}</b>
+      </div>
+      <p className="factors-foot small muted">
+        เมื่อวาน {st.dli_last.toFixed(1)} mol/m²{st.over_days > 0 && <> · เกินติดกันมาแล้ว <b>{st.over_days}</b> วัน</>}
+      </p>
+      {burnt && <p className="burn small">ใบไหม้ <b>{st.tipburn.toFixed(1)}%</b> ขายได้ <b>{st.sell_avg_w.toFixed(1)} g/ต้น</b> จากน้ำหนักสด {st.avg_w.toFixed(1)} g</p>}
     </div>
   );
 }

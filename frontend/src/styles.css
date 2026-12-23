@@ -107,6 +107,11 @@ footer { text-align: center; color: var(--ink-2); font-size: 0.78rem; padding: 1
 .bar i { display: block; height: 100%; background: var(--leaf-2); border-radius: 3px; }
 .bar i.warn { background: var(--warn); }
 .bar i.bad { background: var(--bad); }
+.daylight { display: grid; grid-template-columns: 1fr 40px; gap: 8px; align-items: center; }
+.daylight .bar { position: relative; height: 10px; border-radius: 5px; }
+.daylight .bar u { position: absolute; top: 0; bottom: 0; width: 2px; background: var(--ink-2); }
+.daylight b { font-family: "IBM Plex Mono", monospace; font-weight: 500; text-align: right; font-size: 0.85rem; }
+.burn { margin: 6px 0 0; color: var(--bad); }
 
 .sensors { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; }
 .sensor { border: 1px solid var(--line); border-radius: 9px; padding: 6px 10px; display: flex; flex-direction: column; background: #fff; }
