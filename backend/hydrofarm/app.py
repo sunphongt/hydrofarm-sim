@@ -18,6 +18,7 @@ from werkzeug.security import check_password_hash, generate_password_hash
 
 from . import config, db, topics as T
 from .engine import ENGINE
+from .scoring import GROWTH_REF, SAVING_REF, WEIGHTS, best_per_user, crop_score
 from .sim.model import ACTUATORS, HARVEST_DAY, POWER_W, SENSORS, TARGET, grade
 
 log = logging.getLogger("hydrofarm.app")
@@ -228,8 +229,10 @@ def create_app() -> Flask:
     def leaderboard(u):
         with db.Session() as s:
             rows = s.execute(select(db.Crop, db.User.username, db.User.name).join(db.User, db.User.id == db.Crop.user_id)
-                             .where(db.Crop.status == "harvested").order_by(desc(db.Crop.yield_g)).limit(100)).all()
-        return jsonify(rows=[dict(_crop_json(c), username=un, name=nm) for c, un, nm in rows])
+                             .where(db.Crop.status == "harvested")).all()
+        scored = [dict(_crop_json(c), username=un, name=nm, **_score(c)) for c, un, nm in rows]
+        return jsonify(rows=best_per_user(scored),
+                       rule={"weights": WEIGHTS, "growth_ref": GROWTH_REF, "saving_ref": SAVING_REF})
 
     # ------------------------------------------------------------ examples for students' own controllers
     @app.get("/api/examples/<kind>")
@@ -350,13 +353,16 @@ def create_app() -> Flask:
         buf = io.StringIO()
         w = csv.writer(buf)
         w.writerow(["username", "name", "crop_id", "status", "day", "alive", "yield_g", "avg_w", "grade",
-                    "water_L", "overflow_L", "a_mL", "b_mL", "acid_mL", "base_mL", "energy_kWh"])
+                    "water_L", "overflow_L", "a_mL", "b_mL", "acid_mL", "base_mL", "energy_kWh",
+                    "score", "pts_growth", "pts_survival", "pts_saving"])
         with db.Session() as s:
             for c, un, nm in s.execute(select(db.Crop, db.User.username, db.User.name)
                                        .join(db.User, db.User.id == db.Crop.user_id).order_by(db.User.username, db.Crop.id)):
                 us = c.used or {}
+                sc = _score(c) if c.status == "harvested" else {}
                 w.writerow([un, nm, c.id, c.status, round(c.day, 1), c.alive, c.yield_g, c.avg_w, c.grade] +
-                           [us.get(k, "") for k in ("water_L", "overflow_L", "a_mL", "b_mL", "acid_mL", "base_mL", "energy_kWh")])
+                           [us.get(k, "") for k in ("water_L", "overflow_L", "a_mL", "b_mL", "acid_mL", "base_mL", "energy_kWh")] +
+                           [sc.get(k, "") for k in ("score", "pts_growth", "pts_survival", "pts_saving")])
         return Response("﻿" + buf.getvalue(), mimetype="text/csv; charset=utf-8",
                         headers={"Content-Disposition": 'attachment; filename="hydrofarm_results.csv"'})
 
@@ -384,6 +390,10 @@ def _crop_json(c: db.Crop) -> dict:
     return {"id": c.id, "status": c.status, "day": round(c.day or 0, 1), "alive": c.alive, "yield_g": c.yield_g,
             "avg_w": c.avg_w, "grade": c.grade, "used": c.used or {}, "started_h": c.started_h, "ended_h": c.ended_h,
             "ended_at": c.ended_at.isoformat() if c.ended_at else None}
+
+
+def _score(c: db.Crop) -> dict:
+    return crop_score(c.day, c.alive, c.yield_g, c.avg_w, c.used)
 
 
 def _ensure_teacher():
