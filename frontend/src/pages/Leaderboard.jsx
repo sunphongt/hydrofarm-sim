@@ -6,12 +6,24 @@ const n = (v, d = 1) => (v == null ? "–" : v.toFixed(d));
 export default function Leaderboard({ me }) {
   const [data, setData] = useState(null);
   const [err, setErr] = useState("");
-  useEffect(() => { api("/leaderboard").then(setData).catch((e) => setErr(e.message)); }, []);
+  const [round, setRound] = useState("");               // "" = the current round
+  useEffect(() => {
+    api("/leaderboard" + (round ? `?round=${round}` : "")).then((d) => { setData(d); setErr(""); }).catch((e) => setErr(e.message));
+  }, [round]);
   const rows = data?.rows;
   const w = data?.rule.weights, ref = data?.rule.saving_ref;
   return (
     <div>
-      <div className="page-head"><div><h1>อันดับผลผลิต</h1><p className="muted">เรียงตามคะแนนรวม 100 คะแนน ใช้รอบเก็บเกี่ยวที่ดีที่สุดของแต่ละคน</p></div></div>
+      <div className="page-head"><div><h1>อันดับผลผลิต</h1><p className="muted">เรียงตามคะแนนรวม 100 คะแนน ใช้รอบเก็บเกี่ยวที่ดีที่สุดของแต่ละคน</p></div>
+        {data?.rounds.length > 1 && (
+          <label className="round-pick">รอบแข่ง
+            <select value={data.round.n} onChange={(e) => setRound(e.target.value)}>
+              {[...data.rounds].reverse().map((r, i) => <option key={r.n} value={r.n}>{r.name}{i === 0 ? " (ปัจจุบัน)" : ""}</option>)}
+            </select>
+          </label>
+        )}
+      </div>
+      {data && !data.round.current && <div className="notice warn">กำลังดูผลของ {data.round.name} ซึ่งปิดแล้ว คะแนนเป็นไปตามกติกาของรอบนั้น</div>}
       {err && <div className="notice bad">{err}</div>}
       {data && (
         <div className="card">

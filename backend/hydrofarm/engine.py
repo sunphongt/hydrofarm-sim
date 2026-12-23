@@ -387,11 +387,20 @@ class Engine:
     def db_job(self, job):
         self._dbq.put(job)
 
+    def flush_db(self, timeout=10.0):
+        """Wait until everything queued so far has been written."""
+        done = threading.Event()
+        self._dbq.put(("flag", done))
+        if not done.wait(timeout):
+            raise RuntimeError("ฐานข้อมูลตอบช้า ลองใหม่อีกครั้ง")
+
     def _db_worker(self):
         while True:
             job = self._dbq.get()
             try:
-                if job[0] == "batch":
+                if job[0] == "flag":
+                    job[1].set()
+                elif job[0] == "batch":
                     for j in job[1]:
                         self._do_job(j)
                 else:

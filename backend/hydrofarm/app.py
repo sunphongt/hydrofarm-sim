@@ -16,9 +16,10 @@ from flask import Flask, Response, abort, jsonify, request, send_from_directory,
 from sqlalchemy import desc, select
 from werkzeug.security import check_password_hash, generate_password_hash
 
-from . import config, db, topics as T
+from . import config, db, rounds, topics as T
 from .engine import ENGINE
-from .scoring import BAHT_PER_KWH, GROWTH_REF, SAVING_REF, WEIGHTS, best_per_user, crop_score
+from .rounds import crop_json
+from .scoring import crop_score
 from .sim.model import ACTUATORS, HARVEST_DAY, POWER_W, SENSORS, TARGET, grade
 
 log = logging.getLogger("hydrofarm.app")
@@ -222,18 +223,13 @@ def create_app() -> Flask:
             abort(404)
         with db.Session() as s:
             rows = s.scalars(select(db.Crop).where(db.Crop.user_id == uid).order_by(desc(db.Crop.id)).limit(30)).all()
-        return jsonify(crops=[_crop_json(c) for c in rows])
+        return jsonify(crops=[crop_json(c) for c in rows])
 
     @app.get("/api/leaderboard")
     @login_required
     def leaderboard(u):
-        with db.Session() as s:
-            rows = s.execute(select(db.Crop, db.User.username, db.User.name).join(db.User, db.User.id == db.Crop.user_id)
-                             .where(db.Crop.status == "harvested")).all()
-        scored = [dict(_crop_json(c), username=un, name=nm, **_score(c)) for c, un, nm in rows]
-        return jsonify(rows=best_per_user(scored),
-                       rule={"weights": WEIGHTS, "growth_ref": GROWTH_REF, "saving_ref": SAVING_REF,
-                             "baht_per_kwh": BAHT_PER_KWH})
+        out = rounds.leaderboard(request.args.get("round", type=int))
+        return jsonify(out) if out else (jsonify(error="ไม่พบรอบนี้"), 404)
 
     # ------------------------------------------------------------ examples for students' own controllers
     @app.get("/api/examples/<kind>")
@@ -348,6 +344,21 @@ def create_app() -> Flask:
         d = request.get_json(silent=True) or {}
         return jsonify(ENGINE.set_clock(d.get("speed"), d.get("paused")))
 
+    @app.post("/api/admin/round")
+    @teacher_required
+    def new_round(t):
+        d = request.get_json(silent=True) or {}
+        try:
+            return jsonify(rounds.start_new(str(d.get("name", ""))))
+        except RuntimeError as e:
+            return jsonify(error=str(e)), 503
+
+    @app.delete("/api/admin/round")
+    @teacher_required
+    def undo_round(t):
+        r = rounds.undo_last()
+        return jsonify(r) if r else (jsonify(error="มีเพียงรอบแรก ยกเลิกไม่ได้"), 400)
+
     @app.get("/api/admin/export.csv")
     @teacher_required
     def export(t):
@@ -355,16 +366,19 @@ def create_app() -> Flask:
         w = csv.writer(buf)
         w.writerow(["username", "name", "crop_id", "status", "day", "alive", "yield_g", "avg_w", "grade",
                     "water_L", "overflow_L", "a_mL", "b_mL", "acid_mL", "base_mL", "energy_kWh",
-                    "score", "pts_growth", "pts_survival", "pts_saving", "tipburn_pct"])
+                    "score", "pts_growth", "pts_survival", "pts_saving", "tipburn_pct", "round"])
+        rl = rounds.load()
         with db.Session() as s:
             for c, un, nm in s.execute(select(db.Crop, db.User.username, db.User.name)
                                        .join(db.User, db.User.id == db.Crop.user_id).order_by(db.User.username, db.Crop.id)):
                 us = c.used or {}
-                sc = _score(c) if c.status == "harvested" else {}
+                rd = rounds.round_of(rl, c.id)
+                frozen = (rd["final"] or {}).get("scores", {}).get(str(c.id))
+                sc = (frozen or _score(c)) if c.status == "harvested" else {}
                 w.writerow([un, nm, c.id, c.status, round(c.day, 1), c.alive, c.yield_g, c.avg_w, c.grade] +
                            [us.get(k, "") for k in ("water_L", "overflow_L", "a_mL", "b_mL", "acid_mL", "base_mL", "energy_kWh")] +
                            [sc.get(k, "") for k in ("score", "pts_growth", "pts_survival", "pts_saving")] +
-                           [us.get("tipburn_pct", "")])
+                           [us.get("tipburn_pct", ""), rd["name"]])
         return Response("﻿" + buf.getvalue(), mimetype="text/csv; charset=utf-8",
                         headers={"Content-Disposition": 'attachment; filename="hydrofarm_results.csv"'})
 
@@ -386,12 +400,6 @@ def create_app() -> Flask:
         return jsonify(error="ไม่พบ"), 404
 
     return app
-
-
-def _crop_json(c: db.Crop) -> dict:
-    return {"id": c.id, "status": c.status, "day": round(c.day or 0, 1), "alive": c.alive, "yield_g": c.yield_g,
-            "avg_w": c.avg_w, "grade": c.grade, "used": c.used or {}, "started_h": c.started_h, "ended_h": c.ended_h,
-            "ended_at": c.ended_at.isoformat() if c.ended_at else None}
 
 
 def _score(c: db.Crop) -> dict:

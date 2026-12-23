@@ -13,7 +13,10 @@ export default function Admin() {
   const [filter, setFilter] = useState("");
 
   const load = () => api("/admin/students").then((d) => setUsers(d.users)).catch((e) => setMsg({ bad: true, text: e.message }));
-  useEffect(() => { load(); }, []);
+  const [round, setRound] = useState(null);
+  const [roundName, setRoundName] = useState("");
+  const loadRound = () => api("/leaderboard").then(setRound).catch(() => {});
+  useEffect(() => { load(); loadRound(); }, []);
 
   const doImport = async () => {
     setMsg(null);
@@ -40,6 +43,20 @@ export default function Admin() {
   const stopFarm = async (u) => {
     if (!window.confirm(`หยุดการปลูกของ ${u}?`)) return;
     try { await api(`/admin/farm/${u}/stop`, { method: "POST" }); load(); } catch (e) { setMsg({ bad: true, text: e.message }); }
+  };
+  const growing = users.filter((u) => u.status === "growing").length;
+  const newRound = async () => {
+    if (!window.confirm(`เริ่มรอบแข่งใหม่?\n\n• แปลงที่กำลังปลูกอยู่จะถูกหยุดทั้งหมด (ตอนนี้ ${growing} แปลง) ย้อนกลับไม่ได้\n• หน้าอันดับจะว่าง และนับเฉพาะรอบที่ปลูกหลังจากนี้\n• ผลของ ${round?.round.name || "รอบเดิม"} ยังเก็บไว้ เลือกดูย้อนหลังได้`)) return;
+    setMsg(null);
+    try {
+      const r = await api("/admin/round", { method: "POST", body: { name: roundName } });
+      setMsg({ text: `เริ่ม ${r.name} แล้ว · หยุดแปลง ${r.stopped} แปลง · เก็บอันดับรอบเดิมไว้ ${r.kept} คน` });
+      setRoundName(""); load(); loadRound();
+    } catch (e) { setMsg({ bad: true, text: e.message }); }
+  };
+  const undoRound = async () => {
+    if (!window.confirm(`ยกเลิก ${round.round.name} แล้วกลับไปใช้อันดับของรอบก่อนหน้า?\n\nผลที่เก็บเกี่ยวในรอบนี้จะนับรวมกับรอบก่อนหน้า และคะแนนรอบก่อนหน้าจะคิดตามกติกาปัจจุบัน ส่วนแปลงที่หยุดไปแล้วไม่กลับมา`)) return;
+    try { const r = await api("/admin/round", { method: "DELETE" }); setMsg({ text: `กลับไปใช้ ${r.name} แล้ว` }); loadRound(); } catch (e) { setMsg({ bad: true, text: e.message }); }
   };
   const setClock = async (body) => {
     try { await api("/admin/clock", { method: "POST", body }); } catch (e) { setMsg({ bad: true, text: e.message }); }
@@ -90,6 +107,17 @@ export default function Admin() {
             </div>
           )}
         </div>
+      </div>
+
+      <div className="card" style={{ marginTop: 14 }}>
+        <h2>รอบแข่ง</h2>
+        <p>ปัจจุบัน: <b>{round?.round.name || "–"}</b> <span className="muted small">{round && `เก็บเกี่ยวแล้ว ${round.rows.length} คน · กำลังปลูก ${growing} แปลง`}</span></p>
+        <div className="round-new">
+          <input value={roundName} maxLength={60} onChange={(e) => setRoundName(e.target.value)} placeholder={`ชื่อรอบใหม่ (ไม่ใส่ = รอบที่ ${(round?.round.n || 1) + 1})`} aria-label="ชื่อรอบใหม่" />
+          <button className="primary" disabled={!round} onClick={newRound}>เริ่มรอบแข่งใหม่</button>
+          {round?.rounds.length > 1 && <button className="ghost" onClick={undoRound}>ยกเลิกรอบล่าสุด</button>}
+        </div>
+        <p className="muted small">หยุดแปลงทุกแปลงและล้างหน้าอันดับ โดยไม่ลบบัญชี รหัสผ่าน หรือผลการปลูกเดิม คะแนนของรอบที่ปิดแล้วจะไม่เปลี่ยนแม้ปรับกติกาภายหลัง</p>
       </div>
 
       <div className="card table-wrap">
